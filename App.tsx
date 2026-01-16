@@ -40,9 +40,9 @@ const App: React.FC = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        // Thêm timestamp để bypass cache của Vercel/Browser
+        // Sử dụng cache buster bằng timestamp để đảm bảo lấy dữ liệu mới nhất từ Sheet
         const response = await fetch(`${SHEET_CSV_URL}&t=${new Date().getTime()}`);
-        if (!response.ok) throw new Error("Không thể kết nối với dữ liệu.");
+        if (!response.ok) throw new Error("Không thể tải dữ liệu.");
         
         const csvText = await response.text();
         const lines = csvText.split(/\r?\n/).filter(line => line.trim().length > 0);
@@ -60,7 +60,8 @@ const App: React.FC = () => {
 
         const data: Product[] = lines.slice(1).map((line, index) => {
           const cols = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
-          
+          if (cols.length < 5) return null;
+
           const name = cleanStr(cols[1]);
           const rawCat = cleanStr(cols[2]);
           const normalizedCatKey = removeVietnameseTones(rawCat);
@@ -90,12 +91,13 @@ const App: React.FC = () => {
             badge,
             affiliateUrl: affiliateUrl || 'https://shopee.vn'
           };
-        });
+        }).filter((p): p is Product => p !== null && p.name.length > 2);
 
-        setProducts(data.filter(p => p.name.length > 2));
+        setProducts(data);
         setError(null);
       } catch (err) {
-        setError("Đang cập nhật dữ liệu. Vui lòng quay lại sau ít phút.");
+        console.error("Fetch error:", err);
+        setError("Đang đồng bộ dữ liệu. Vui lòng quay lại sau.");
       } finally {
         setLoading(false);
       }
@@ -120,77 +122,81 @@ const App: React.FC = () => {
   }, [activeCategory, searchTerm, products]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
+    <div className="min-h-screen flex flex-col bg-gray-50 selection:bg-orange-100 selection:text-[#EE4D2D]">
       <Navbar />
       <main className="flex-grow">
         <Hero />
         
-        <section id="catalog" className="py-8 md:py-16">
-          <div className="max-w-7xl mx-auto px-2 md:px-8">
+        <section id="catalog" className="py-10 md:py-20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col items-center">
-              <div className="text-center mb-8 px-4">
-                <h2 className="text-2xl md:text-4xl font-black text-gray-900 mb-2 uppercase tracking-tight">Deal Ngon Shopee</h2>
-                <div className="h-1.5 w-20 bg-[#EE4D2D] mx-auto rounded-full mb-4"></div>
-                <p className="text-gray-500 text-sm md:text-base">Mọi sản phẩm đều được Huy Nguyễn tuyển chọn kỹ lưỡng</p>
+              <div className="text-center mb-10">
+                <h2 className="text-3xl md:text-5xl font-black text-gray-900 mb-4 tracking-tight">KHO DEAL GIÁ HỜI</h2>
+                <div className="h-1.5 w-32 bg-[#EE4D2D] mx-auto rounded-full mb-6"></div>
+                <p className="text-gray-500 max-w-2xl mx-auto">Tất cả sản phẩm đều được Huy Nguyễn lọc từ gian hàng chính hãng Shopee Mall với mức giá rẻ nhất trong ngày.</p>
               </div>
               
-              <div className="w-full max-w-4xl mb-8 space-y-4 px-2">
-                <div className="relative group shadow-sm">
+              <div className="w-full max-w-4xl mb-12 space-y-6">
+                {/* Search Bar */}
+                <div className="relative group">
                   <input
                     type="text"
-                    placeholder="Tìm sản phẩm bạn quan tâm..."
+                    placeholder="Bạn đang tìm sản phẩm gì? Gõ vào đây nhé..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-12 pr-4 py-4 rounded-2xl border-2 border-white focus:border-[#EE4D2D] outline-none transition-all shadow-lg shadow-gray-100"
+                    className="w-full pl-14 pr-6 py-5 rounded-2xl border-0 ring-1 ring-gray-200 focus:ring-2 focus:ring-[#EE4D2D] outline-none transition-all shadow-xl shadow-gray-100 text-lg"
                   />
-                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#EE4D2D]">
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <div className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#EE4D2D]">
+                    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                   </div>
                 </div>
 
-                <div className="flex overflow-x-auto pb-4 no-scrollbar gap-2 px-1">
+                {/* Categories */}
+                <div className="flex overflow-x-auto pb-4 no-scrollbar gap-3 justify-start md:justify-center">
                   {categoriesWithCount.map((cat) => (
                     <button
                       key={cat.name}
                       onClick={() => setActiveCategory(cat.name)}
-                      className={`px-5 py-2.5 rounded-full text-xs md:text-sm font-bold transition-all whitespace-nowrap border-2 shadow-sm ${
+                      className={`px-6 py-3 rounded-xl text-sm font-bold transition-all whitespace-nowrap shadow-sm border ${
                         activeCategory === cat.name
-                          ? 'bg-[#EE4D2D] border-[#EE4D2D] text-white'
-                          : 'bg-white border-white text-gray-600 hover:border-gray-100'
+                          ? 'bg-[#EE4D2D] border-[#EE4D2D] text-white transform scale-105'
+                          : 'bg-white border-gray-100 text-gray-600 hover:border-[#EE4D2D] hover:text-[#EE4D2D]'
                       }`}
                     >
-                      {cat.name} <span className="ml-1 opacity-60">({cat.count})</span>
+                      {cat.name} <span className="ml-1 opacity-50 font-medium">({cat.count})</span>
                     </button>
                   ))}
                 </div>
               </div>
               
               {loading ? (
-                <div className="py-20 text-center w-full">
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl">S</div>
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl [animation-delay:0.1s]">H</div>
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl [animation-delay:0.2s]">O</div>
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl [animation-delay:0.3s]">P</div>
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl [animation-delay:0.4s]">E</div>
-                  <div className="inline-block animate-bounce text-[#EE4D2D] font-black text-4xl [animation-delay:0.5s]">E</div>
-                  <p className="mt-6 text-gray-400 font-medium">Đang tải deal mới nhất từ Google Sheets...</p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-6 w-full">
+                  {[...Array(8)].map((_, i) => (
+                    <div key={i} className="bg-white rounded-xl p-4 space-y-4 border border-gray-100 shadow-sm">
+                      <div className="aspect-square rounded-lg skeleton"></div>
+                      <div className="h-4 w-3/4 skeleton rounded"></div>
+                      <div className="h-6 w-1/2 skeleton rounded"></div>
+                    </div>
+                  ))}
                 </div>
               ) : error ? (
-                <div className="bg-white p-10 rounded-3xl text-center shadow-xl border border-gray-100 max-w-lg">
-                   <p className="text-gray-800 font-bold mb-4">{error}</p>
-                   <button onClick={() => window.location.reload()} className="bg-[#EE4D2D] text-white px-6 py-2 rounded-lg font-bold">Thử lại</button>
+                <div className="bg-white p-12 rounded-3xl text-center shadow-xl border border-gray-100 max-w-lg mx-auto">
+                   <div className="text-5xl mb-4">📢</div>
+                   <p className="text-gray-800 font-bold text-xl mb-4">{error}</p>
+                   <button onClick={() => window.location.reload()} className="bg-[#EE4D2D] text-white px-8 py-3 rounded-full font-bold shadow-lg hover:bg-orange-600 transition-all">Thử tải lại trang</button>
                 </div>
               ) : (
-                <div className="w-full px-2">
+                <div className="w-full">
                   {filteredProducts.length > 0 ? (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-8">
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-8">
                       {filteredProducts.map((product) => (
                         <ProductCard key={product.id} product={product} />
                       ))}
                     </div>
                   ) : (
-                    <div className="py-20 text-center bg-white rounded-3xl border-2 border-dashed border-gray-200">
-                      <p className="text-gray-400">Không tìm thấy sản phẩm nào.</p>
+                    <div className="py-24 text-center bg-white rounded-3xl border-2 border-dashed border-gray-200 w-full">
+                      <div className="text-6xl mb-4">🔍</div>
+                      <p className="text-gray-400 font-medium text-lg">Huy Nguyễn chưa cập nhật deal này. Thử tìm từ khóa khác nhé!</p>
                     </div>
                   )}
                 </div>
